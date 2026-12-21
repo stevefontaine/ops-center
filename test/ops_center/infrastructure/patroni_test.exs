@@ -248,4 +248,51 @@ defmodule OpsCenter.Infrastructure.PatroniTest do
       assert Patroni.divergent?([a, b])
     end
   end
+
+  describe "B-2 why there is no majority" do
+    # A healthy cluster on an installation whose compute hosts were registered
+    # by hand: their server rows carry no postgres capability, so only the
+    # self-registered voter is a configured voter and only it is polled.
+    defp healthy_three do
+      body([
+        {"server1", "leader", "running", "10.80.1.1"},
+        {"server2", "replica", "streaming", "10.80.2.1"},
+        {"server3", "replica", "streaming", "10.80.3.1"}
+      ])
+    end
+
+    test "names the members that were never polled because their record lacks the capability" do
+      result = Patroni.resolve([{"10.80.3.1", healthy_three()}], ["server3"])
+
+      refute result.leader_view
+      assert result.source =~ "NO majority verdict"
+      assert result.source =~ "server1, server2"
+      assert result.source =~ "no postgres capability"
+    end
+
+    test "says how many configured voters answered when every member is a configured voter" do
+      result =
+        Patroni.resolve([{"10.80.3.1", healthy_three()}], ["server1", "server2", "server3"])
+
+      refute result.leader_view
+      assert result.source =~ "NO majority verdict"
+      assert result.source =~ "1 of 3 configured voters answered"
+      refute result.source =~ "no postgres capability"
+    end
+
+    test "a bare count keeps the old note (no names to report)" do
+      result = Patroni.resolve([{"10.80.3.1", healthy_three()}], 3)
+
+      assert result.source =~ "(NO majority verdict)"
+    end
+
+    test "a majority verdict is unchanged" do
+      views = [{"10.80.1.1", healthy_three()}, {"10.80.3.1", healthy_three()}]
+
+      result = Patroni.resolve(views, ["server1", "server2", "server3"])
+
+      assert result.leader_view
+      assert result.source =~ "majority: server1 leader by 2/3 voters"
+    end
+  end
 end
