@@ -34,6 +34,12 @@ defmodule OpsCenter.Release do
     # the deploy. seed_managed_services/0 owns its own with_repo and is
     # idempotent, so this is safe on every boot and needs no second writer.
     seed_managed_services()
+
+    # B-2: same reasoning for the declared fleet (FLEET_SEED_JSON). Merge-only
+    # and idempotent, never creates rows; without a declaration it updates
+    # nothing. Hand-registered servers get their class + capabilities on the
+    # next deploy instead of keeping `metadata: {}` for good.
+    seed_server_classes()
   end
 
   # B-733: bound the migration connection so a stuck or abandoned migrate

@@ -169,7 +169,7 @@ defmodule OpsCenter.Infrastructure.Patroni do
           {members, true, Map.put(q, :absent_members, absent_members(views, confirmed, voter_names)), note}
 
         :no_quorum ->
-          {Enum.map(body["members"] || [], &normalize_member/1), false, nil, "NO majority verdict"}
+          {Enum.map(body["members"] || [], &normalize_member/1), false, nil, no_quorum_note(views, configured)}
       end
 
     base = %{
@@ -238,6 +238,33 @@ defmodule OpsCenter.Infrastructure.Patroni do
         :no_quorum
     end
   end
+
+  # B-2: say WHY there is no verdict. On an installation whose hand-registered
+  # servers carry no postgres capability, only the self-registered voter is
+  # polled: a healthy cluster then reads "NO majority verdict" with nothing to
+  # go on. Name the members the views list that were never polled.
+  defp no_quorum_note(views, configured) when is_list(configured) do
+    configured_names = Enum.reject(configured, &is_nil/1)
+
+    if configured_names == [] do
+      "NO majority verdict"
+    else
+      seen = views |> Enum.flat_map(fn {_ip, body} -> member_names(body) end) |> Enum.uniq()
+      unpolled = Enum.sort(seen -- configured_names)
+      answered = "#{length(views)} of #{length(configured)} configured voters answered"
+
+      case unpolled do
+        [] ->
+          "NO majority verdict: #{answered}"
+
+        names ->
+          "NO majority verdict: #{answered}; never polled (no postgres capability in their " <>
+            "server record, see FLEET_SEED_JSON): #{Enum.join(names, ", ")}"
+      end
+    end
+  end
+
+  defp no_quorum_note(_views, _count), do: "NO majority verdict"
 
   @doc """
   Select the view whose member DETAILS are reported (state, lag, tags). With a

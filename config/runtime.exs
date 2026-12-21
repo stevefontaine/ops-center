@@ -1111,6 +1111,14 @@ if config_env() == :prod do
   # B-5085: Redis ports are each host's direct container port (not the
   # HAProxy frontend), and admin calls log in as opscenter-admin with
   # REDIS_ADMIN_PASSWORD (a bound secret, never inside the JSON).
+  # B-2: the installation's fleet declaration (servers' class + capabilities,
+  # role host lists) for OpsCenter.Release's seeds. Plaintext project config,
+  # set with set_config_key. Unset keeps the old behaviour (no seed); an
+  # invalid declaration fails the boot with the reason.
+  if fleet_seed = OpsCenter.FleetSeed.decode!(System.get_env("FLEET_SEED_JSON")) do
+    config :ops_center, :fleet_seed, fleet_seed
+  end
+
   config :ops_center,
     mariadb_hosts: decode_json_map.(System.get_env("MARIADB_HOSTS_JSON")),
     redis_hosts: decode_json_map.(System.get_env("REDIS_HOSTS_JSON")),

@@ -28,6 +28,38 @@ hosts (build-only boxes, off-mesh project nodes) join by adding `servers`
 rows + inventory entries — no code change (`OpsCenter.Topology` derives
 their addresses from the `serverN` index).
 
+### Declaring the fleet (`FLEET_SEED_JSON`)
+
+A server's `class` and `capabilities` are declared intent, not facts a host
+reports, so the installation declares them. Set `FLEET_SEED_JSON` on the
+`ops_center` project (plaintext config: `set_config_key`, or the project's
+config page). Each deploy's `Release.migrate` then runs
+`seed_server_classes/0` (merge-only, never creates rows) next to
+`seed_managed_services/0`. Without a declaration nothing is seeded, and rows
+registered by hand keep `metadata: {}`. That leaves capability checks
+answering "no" and `Patroni` polling only self-registered voters, so
+`cluster_status` reports no majority on a healthy cluster.
+
+```json
+{
+  "servers": [
+    {"name": "server1", "host_type": "server", "class": "compute",
+     "capabilities": ["firecracker", "fusebox", "haproxy_serve", "meili_serve", "postgres"]},
+    {"name": "server2", "host_type": "server", "class": "compute",
+     "capabilities": ["firecracker", "fusebox", "haproxy_serve", "meili_serve", "postgres"]},
+    {"name": "server3", "host_type": "vm", "class": "db_voters",
+     "capabilities": ["postgres_voter"]}
+  ],
+  "backup_hosts": []
+}
+```
+
+`host_classes` is derived from `servers[].class` unless given. The role lists
+(`backup_hosts`, `zfs_replicate_hosts`, `meili_disabled_hosts`,
+`build_server_hosts`) are optional. An unknown key or a `host_type` other than
+`server`/`vm` fails the boot with the reason, so a typo cannot silently drop a
+role. The schema lives in `OpsCenter.FleetSeed`.
+
 ## Host Services
 
 | Service | Port | Listens On | Purpose |
